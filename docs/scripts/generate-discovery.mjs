@@ -1,5 +1,5 @@
 // Generates the crawler- and LLM-facing files in public/ from the Markdoc pages:
-//   sitemap.xml, llms.txt, llms-full.txt, and a plain-Markdown copy of each page
+//   llms.txt, llms-full.txt, and a plain-Markdown copy of each page
 //   (/examples/python -> /examples/python.md). Runs before `dev` and `build`.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -76,15 +76,6 @@ function write(file, contents) {
 
 for (let page of pages) write(page.mdPath, page.markdown)
 
-write(
-  'sitemap.xml',
-  `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map((page) => `  <url><loc>${page.url}</loc></url>`).join('\n')}
-</urlset>
-`
-)
-
 const intro = `# Canopy API Docs
 
 > Canopy API provides real-time Amazon product data over REST, GraphQL, and MCP: product details, search, pricing, offers, reviews, best sellers, deals, and category data.
@@ -127,5 +118,5 @@ write(
 )
 
 console.log(
-  `Generated sitemap.xml, llms.txt, llms-full.txt and ${pages.length} Markdown pages`
+  `Generated llms.txt, llms-full.txt and ${pages.length} Markdown pages`
 )

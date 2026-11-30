@@ -37,11 +37,12 @@ npm run start   # Start production server
 ### Documentation Site
 - Built with Astro and the Starlight docs theme (static output, built-in search, light/dark themes); runs on Node 26 LTS (pinned in `docs/.nvmrc` and `engines`)
 - Content is Markdoc: `.mdoc` files in `src/content/docs/` become routes; each needs `title` and `description` frontmatter and an entry in `src/navigation.json`
-- `src/navigation.json` drives the sidebar (via `astro.config.mjs`), the sitemap and `llms.txt`
+- `src/navigation.json` drives the sidebar (via `astro.config.mjs`) and `llms.txt`
 - `src/routeData.ts` is a Starlight route middleware that adds the SEO head tags and JSON-LD (helpers in `src/lib/site.js`)
 - `markdoc.config.mjs` enables Starlight's Markdoc tags (`{% aside %}`, `{% tabs %}`, ...) and generates heading ids with `@sindresorhus/slugify` to keep existing anchor links stable
 - Branding lives in `src/styles/theme.css` (colours, fonts) and `src/components/SiteTitle.astro` (logo)
-- `scripts/generate-discovery.mjs` (run before `dev` and `build`) writes `sitemap.xml`, `llms.txt`, `llms-full.txt` and per-page `.md` copies into `public/`
+- `scripts/generate-discovery.mjs` (run before `dev` and `build`) writes `llms.txt`, `llms-full.txt` and per-page `.md` copies into `public/`
+- The sitemap (`sitemap-index.xml`, referenced from `robots.txt`) comes from `@astrojs/sitemap` at build time and skips `noindex: true` pages
 - Redirects live in `docs/vercel.json`
 
 ### GraphQL Examples

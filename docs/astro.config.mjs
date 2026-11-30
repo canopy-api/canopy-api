@@ -1,10 +1,11 @@
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { defineConfig } from 'astro/config'
 import markdoc from '@astrojs/markdoc'
+import sitemap from '@astrojs/sitemap'
 import starlight from '@astrojs/starlight'
 
-// src/navigation.json is the single source for the sidebar, the sitemap and
-// llms.txt (see scripts/generate-discovery.mjs).
+// src/navigation.json is the single source for the sidebar and llms.txt (see
+// scripts/generate-discovery.mjs).
 const navigation = JSON.parse(
   readFileSync(new URL('./src/navigation.json', import.meta.url), 'utf8')
 )
@@ -18,6 +19,18 @@ const sidebar = navigation.map((section) => ({
   ),
 }))
 
+// Pages with `noindex: true` in their frontmatter stay out of the sitemap.
+const docsDir = new URL('./src/content/docs/', import.meta.url)
+const noindexPaths = new Set(
+  globSync('**/*.mdoc', { cwd: docsDir })
+    .filter((file) =>
+      /^---\n[\s\S]*?^noindex:\s*true\s*$[\s\S]*?^---/m.test(
+        readFileSync(new URL(file, docsDir), 'utf8')
+      )
+    )
+    .map((file) => '/' + file.replace(/(^|\/)index\.mdoc$|\.mdoc$/, ''))
+)
+
 export default defineConfig({
   site: 'https://docs.canopyapi.co',
   // Pages are served without a trailing slash (/examples/python), next to
@@ -29,6 +42,12 @@ export default defineConfig({
     '/contributing/affiliate-programs': '/contributing/discounts',
   },
   integrations: [
+    // Declared here so Starlight uses it in place of its own unfiltered one.
+    // Writes sitemap-index.xml, which robots.txt points to.
+    sitemap({
+      filter: (page) =>
+        !noindexPaths.has(new URL(page).pathname.replace(/(?<=.)\/$/, '')),
+    }),
     starlight({
       title: 'Canopy API Docs',
       description:
