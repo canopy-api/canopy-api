@@ -1,5 +1,5 @@
 // Generates the crawler- and LLM-facing files in public/ from the Markdoc pages:
-//   sitemap.xml, llms.txt, llms-full.txt, and a plain-Markdown copy of each page
+//   llms.txt, llms-full.txt, and a plain-Markdown copy of each page
 //   (/examples/python -> /examples/python.md). Runs before `dev` and `build`.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url'
 
 const SITE_URL = 'https://docs.canopyapi.co'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const pagesDir = path.join(root, 'src/pages')
+const pagesDir = path.join(root, 'src/content/docs')
 const publicDir = path.join(root, 'public')
 const navigation = JSON.parse(
   fs.readFileSync(path.join(root, 'src/navigation.json'), 'utf8')
 )
 
 function readPage(href) {
-  let file = path.join(pagesDir, href === '/' ? 'index.md' : `${href}.md`)
+  let file = path.join(pagesDir, href === '/' ? 'index.mdoc' : `${href}.mdoc`)
   let source = fs.readFileSync(file, 'utf8')
   let match = source.match(/^---\n([\s\S]*?)\n---\n?/)
   if (!match) throw new Error(`Missing frontmatter in ${file}`)
@@ -26,12 +26,20 @@ function readPage(href) {
   if (!frontmatter.title || !frontmatter.description) {
     throw new Error(`${file} needs a title and description`)
   }
-  // Markdoc -> plain Markdown: callouts become blockquotes, annotations go.
+  // Markdoc -> plain Markdown: asides become labelled blockquotes, other tags
+  // and annotations go.
   let body = source
     .slice(match[0].length)
     .replace(
-      /\{% callout[^%]*%\}\n?([\s\S]*?)\{% \/callout %\}/g,
-      (_, text) => text.trim().replace(/^/gm, '> ')
+      /\{% aside((?:[^%"]|"(?:[^"\\]|\\.)*")*)%\}\n?([\s\S]*?)\{% \/aside %\}/g,
+      (_, attrs, text) => {
+        let title = attrs.match(/title="((?:[^"\\]|\\.)*)"/)?.[1]
+        let type = attrs.match(/type="(\w+)"/)?.[1] ?? 'note'
+        let label = title
+          ? title.replace(/\\(.)/g, '$1')
+          : type[0].toUpperCase() + type.slice(1)
+        return `**${label}**: ${text.trim()}`.replace(/^/gm, '> ')
+      }
     )
     .replace(/\s*\{%[^%]*%\}/g, '')
     // Root-relative links and images only resolve on the site itself.
@@ -67,15 +75,6 @@ function write(file, contents) {
 }
 
 for (let page of pages) write(page.mdPath, page.markdown)
-
-write(
-  'sitemap.xml',
-  `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map((page) => `  <url><loc>${page.url}</loc></url>`).join('\n')}
-</urlset>
-`
-)
 
 const intro = `# Canopy API Docs
 
@@ -119,5 +118,5 @@ write(
 )
 
 console.log(
-  `Generated sitemap.xml, llms.txt, llms-full.txt and ${pages.length} Markdown pages`
+  `Generated llms.txt, llms-full.txt and ${pages.length} Markdown pages`
 )
