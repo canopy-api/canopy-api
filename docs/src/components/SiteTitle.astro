@@ -1,0 +1,28 @@
+---
+// Replaces Starlight's site title with the Canopy logo and a "Docs" label.
+// logo-dt.svg has dark text (light theme); logo-lt.svg has light text.
+const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute
+---
+
+<a href={siteTitleHref} class="site-title sl-flex" aria-label={siteTitle}>
+  <img class="dark:sl-hidden print:block" alt="" src="/logo-dt.svg" />
+  <img class="light:sl-hidden print:hidden" alt="" src="/logo-lt.svg" />
+  <span translate="no">Docs</span>
+</a>
+
+<style>
+  .site-title {
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--sl-color-text-accent);
+    font-family: var(--__sl-font-mono);
+    font-size: var(--sl-text-h4);
+    text-decoration: none;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  img {
+    height: calc(var(--sl-nav-height) - 2 * var(--sl-nav-pad-y));
+    width: auto;
+  }
+</style>

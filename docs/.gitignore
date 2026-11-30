@@ -1,6 +1,7 @@
 node_modules/
 .DS_Store
-.next/
+dist/
+.astro/
 .vercel
 package-lock.json
 yarn.lock

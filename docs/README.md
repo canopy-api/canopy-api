@@ -1,39 +1,25 @@
-# Full Next.js example
+# Canopy API docs
 
-This is a full-featured boilerplate for a creating a documentation website using Markdoc and Next.js.
+The documentation site published at [docs.canopyapi.co](https://docs.canopyapi.co), built with [Astro](https://astro.build), its [Starlight](https://starlight.astro.build) docs theme and [Markdoc](https://markdoc.dev).
 
-<img width="2032" alt="image" src="https://user-images.githubusercontent.com/62121649/174916143-16f18270-0463-402c-8b48-33c627ea7a7e.png">
+## Develop
 
-## Setup
-
-First, clone this repo and install the dependencies required:
+Requires Node 26, the current LTS (`nvm use` picks it up from `.nvmrc`).
 
 ```bash
 npm install
-# or
-yarn install
+npm run dev      # http://localhost:4321
+npm run build    # static site in dist/
+npm run preview  # serve the built site
 ```
 
-Then, run the development server:
+## Where things live
 
-```bash
-npm run dev
-# or
-yarn dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `index.md`. The page auto-updates as you edit the file.
-
-## Deploy
-
-The quickest way to deploy your own version of this boilerplate is by deploying it with [Vercel](https://vercel.com) or [Netlify](https://www.netlify.com/) by clicking one of the buttons below.
-
-### Deploy with Vercel
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/markdoc/next.js-starter)
-
-### Deploy to Netlify
-
-[![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/markdoc/next.js-starter)
+- `src/content/docs/` holds the pages, one `.mdoc` file per URL (`examples/python.mdoc` is `/examples/python`). Each needs a `title` and `description` in its frontmatter.
+- `src/navigation.json` is the sidebar. A page must be listed here to appear in the sidebar, the sitemap and `llms.txt`.
+- `astro.config.mjs` holds the Starlight settings (title, social links, edit links).
+- `markdoc.config.mjs` enables Starlight's Markdoc tags, such as `{% aside type="tip" %}`, and keeps heading ids stable.
+- `src/routeData.ts` adds the SEO tags and structured data to every page's `<head>`.
+- `src/styles/theme.css` and `src/components/SiteTitle.astro` hold the Canopy colours, fonts and logo.
+- `scripts/generate-discovery.mjs` runs before `dev` and `build`. It writes `sitemap.xml`, `llms.txt`, `llms-full.txt` and a Markdown copy of every page (`/examples/python.md`) into `public/`.
+- `vercel.json` holds the redirects.

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is an open-source monorepo for Canopy API containing:
 
-- **docs/**: Next.js documentation website using Markdoc (published to docs.canopyapi.co)
+- **docs/**: Astro Starlight documentation website using Markdoc (published to docs.canopyapi.co)
 - **examples/**: Working GraphQL integration examples for common setups
   - `next-with-apollo-server/`: Apollo Server integration with schema stitching
   - `next-with-graphql-yoga/`: GraphQL Yoga integration
@@ -17,9 +17,9 @@ This is an open-source monorepo for Canopy API containing:
 ```bash
 cd docs
 npm install
-npm run dev     # Start development server at localhost:3000
-npm run build   # Build for production
-npm run start   # Start production server
+npm run dev     # Start development server at localhost:4321
+npm run build   # Build the static site into dist/
+npm run preview # Serve the built site
 ```
 
 ### Example Projects
@@ -35,11 +35,14 @@ npm run start   # Start production server
 ## Architecture Overview
 
 ### Documentation Site
-- Built with Next.js 13 and Markdoc for content management
-- Uses Tailwind CSS with custom styling and typography plugin
-- Markdown files in `src/pages/` are automatically converted to routes
-- Custom components in `src/components/` extend Markdoc functionality
-- Supports syntax highlighting with Prism
+- Built with Astro and the Starlight docs theme (static output, built-in search, light/dark themes); runs on Node 26 LTS (pinned in `docs/.nvmrc` and `engines`)
+- Content is Markdoc: `.mdoc` files in `src/content/docs/` become routes; each needs `title` and `description` frontmatter and an entry in `src/navigation.json`
+- `src/navigation.json` drives the sidebar (via `astro.config.mjs`), the sitemap and `llms.txt`
+- `src/routeData.ts` is a Starlight route middleware that adds the SEO head tags and JSON-LD (helpers in `src/lib/site.js`)
+- `markdoc.config.mjs` enables Starlight's Markdoc tags (`{% aside %}`, `{% tabs %}`, ...) and generates heading ids with `@sindresorhus/slugify` to keep existing anchor links stable
+- Branding lives in `src/styles/theme.css` (colours, fonts) and `src/components/SiteTitle.astro` (logo)
+- `scripts/generate-discovery.mjs` (run before `dev` and `build`) writes `sitemap.xml`, `llms.txt`, `llms-full.txt` and per-page `.md` copies into `public/`
+- Redirects live in `docs/vercel.json`
 
 ### GraphQL Examples
 Both examples demonstrate connecting to Canopy API's GraphQL endpoint:
@@ -58,5 +61,5 @@ Examples show how to:
 ## Important Notes
 
 - API keys should be replaced from placeholder `CANOPY-API-KEY` in examples
-- Documentation uses Markdoc tags and nodes for enhanced content (see `docs/markdoc/`)
+- Documentation uses Markdoc tags and nodes for enhanced content (see `docs/markdoc.config.mjs`)
 - Examples are TypeScript-based with Next.js API routes pattern

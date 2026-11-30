@@ -1,0 +1,30 @@
+/* Canopy brand on top of Starlight's defaults: green accent, Inter for body
+   text and Lexend for headings. */
+:root {
+  --sl-font: 'Inter';
+  --sl-color-accent-low: #14532d;
+  --sl-color-accent: #16a34a;
+  --sl-color-accent-high: #bbf7d0;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dcfce7;
+  --sl-color-accent: #15803d;
+  --sl-color-accent-high: #14532d;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: 'Lexend', var(--__sl-font);
+  font-weight: 500;
+}
+
+/* Intro paragraphs marked with {% .lead %}. */
+.sl-markdown-content .lead {
+  font-size: var(--sl-text-lg);
+  color: var(--sl-color-gray-2);
+}
