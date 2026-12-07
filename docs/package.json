@@ -9,7 +9,8 @@
     "dev": "astro dev",
     "prebuild": "npm run generate",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "indexnow": "node scripts/submit-indexnow.mjs"
   },
   "dependencies": {
     "@astrojs/markdoc": "^2.1.5",

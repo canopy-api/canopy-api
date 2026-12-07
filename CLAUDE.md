@@ -18,8 +18,9 @@ This is an open-source monorepo for Canopy API containing:
 cd docs
 npm install
 npm run dev     # Start development server at localhost:4321
-npm run build   # Build the static site into dist/
-npm run preview # Serve the built site
+npm run build    # Build the static site into dist/
+npm run preview  # Serve the built site
+npm run indexnow # Submit live sitemap URLs to IndexNow (supports --dry-run)
 ```
 
 ### Example Projects
@@ -43,6 +44,7 @@ npm run start   # Start production server
 - Branding lives in `src/styles/theme.css` (colours, fonts) and `src/components/SiteTitle.astro` (logo)
 - `scripts/generate-discovery.mjs` (run before `dev` and `build`) writes `llms.txt`, `llms-full.txt` and per-page `.md` copies into `public/`
 - The sitemap (`sitemap-index.xml`, referenced from `robots.txt`) comes from `@astrojs/sitemap` at build time and skips `noindex: true` pages
+- IndexNow uses a root key file in `docs/public/<key>.txt` and `scripts/submit-indexnow.mjs`, triggered after Vercel production deployments by `.github/workflows/indexnow.yml`
 - Redirects live in `docs/vercel.json`
 
 ### GraphQL Examples
