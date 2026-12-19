@@ -14,6 +14,9 @@ export const collections = {
         pageTitle: z.string().optional(),
         // Keeps the page out of search engines, the sitemap and llms.txt.
         noindex: z.boolean().optional(),
+        // Optional publication/modification dates for JSON-LD; fall back to git history.
+        datePublished: z.coerce.date().optional(),
+        dateModified: z.coerce.date().optional(),
       }),
     }),
   }),
