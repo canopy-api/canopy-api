@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process'
+import { statSync } from 'node:fs'
+import { basename, dirname, resolve } from 'node:path'
+
 import navigation from '../navigation.json'
 
 export { navigation }
@@ -8,6 +12,94 @@ export const SOCIAL_IMAGE = 'https://www.canopyapi.co/logo-dt.png'
 // Shared with www.canopyapi.co, so crawlers tie the docs to the main site's
 // entity.
 export const ORGANIZATION_ID = 'https://www.canopyapi.co/#organization'
+
+const gitDatesCache = new Map()
+
+function toIsoDate(value) {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime())
+      ? undefined
+      : value.toISOString().replace(/\.\d{3}Z$/, 'Z')
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = new Date(value.trim())
+    return Number.isNaN(parsed.getTime())
+      ? undefined
+      : parsed.toISOString().replace(/\.\d{3}Z$/, 'Z')
+  }
+  return undefined
+}
+
+function getGitDates(filePath) {
+  if (!filePath) return {}
+  if (gitDatesCache.has(filePath)) return gitDatesCache.get(filePath)
+
+  const absPath = resolve(process.cwd(), filePath)
+  let dates = {}
+
+  try {
+    const result = spawnSync(
+      'git',
+      ['log', '--follow', '--format=%aI', '--', basename(absPath)],
+      { cwd: dirname(absPath), encoding: 'utf8' }
+    )
+    if (!result.error && result.status === 0) {
+      const lines = result.stdout
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+      if (lines.length > 0) {
+        dates = {
+          modified: toIsoDate(lines[0]),
+          published: toIsoDate(lines[lines.length - 1]),
+        }
+      }
+    }
+  } catch {
+    // Ignore git failures (e.g. environments without git installed).
+  }
+
+  if (!dates.modified) {
+    try {
+      const mtime = toIsoDate(statSync(absPath).mtime)
+      if (mtime)
+        dates = { published: dates.published ?? mtime, modified: mtime }
+    } catch {
+      // Ignore missing files.
+    }
+  }
+
+  gitDatesCache.set(filePath, dates)
+  return dates
+}
+
+// Resolve ISO 8601 datePublished and dateModified from frontmatter first, then
+// git history, falling back to file mtime when git history is unavailable.
+export function getPageDates({
+  filePath,
+  datePublished,
+  dateModified,
+  lastUpdated,
+} = {}) {
+  const fmPublished = toIsoDate(datePublished)
+  const fmModified =
+    toIsoDate(dateModified) ??
+    (lastUpdated instanceof Date ? toIsoDate(lastUpdated) : undefined)
+
+  const gitDates = !fmPublished || !fmModified ? getGitDates(filePath) : {}
+
+  const published = fmPublished ?? gitDates.published ?? gitDates.modified
+  let modified = fmModified ?? gitDates.modified ?? published
+
+  if (published && modified && Date.parse(modified) < Date.parse(published)) {
+    modified = published
+  }
+
+  return {
+    datePublished: published,
+    dateModified: modified,
+  }
+}
 
 // Navigation hrefs and canonical URLs have no trailing slash; the request
 // path may.
@@ -56,15 +148,34 @@ export const organizationJsonLd = {
   ],
 }
 
-// Per-page structured data: a TechArticle plus its breadcrumb trail, both tied
-// to the site-wide Organization node.
-export function getPageJsonLd({ path, url, title, headline, description, section }) {
+// Per-page structured data: a WebPage with its breadcrumb trail and a
+// TechArticle referencing it, all tied to the site-wide Organization node.
+export function getPageJsonLd({
+  path,
+  url,
+  title,
+  headline,
+  description,
+  section,
+  datePublished,
+  dateModified,
+}) {
   let website = {
     '@type': 'WebSite',
     '@id': `${SITE_URL}/#website`,
     url: `${SITE_URL}/`,
     name: SITE_NAME,
     publisher: { '@id': ORGANIZATION_ID },
+    inLanguage: 'en',
+  }
+  let webpage = {
+    '@type': 'WebPage',
+    '@id': `${url}#webpage`,
+    url,
+    name: title,
+    ...(description && { description }),
+    isPartOf: { '@id': website['@id'] },
+    breadcrumb: { '@id': `${url}#breadcrumb` },
     inLanguage: 'en',
   }
   let article = {
@@ -75,9 +186,10 @@ export function getPageJsonLd({ path, url, title, headline, description, section
     ...(description && { description }),
     ...(section && { articleSection: section }),
     url,
-    mainEntityOfPage: url,
+    mainEntityOfPage: { '@id': webpage['@id'] },
     isPartOf: { '@id': website['@id'] },
-    breadcrumb: { '@id': `${url}#breadcrumb` },
+    ...(datePublished && { datePublished }),
+    ...(dateModified && { dateModified }),
     about: {
       '@type': 'WebAPI',
       name: 'Canopy API',
@@ -104,6 +216,6 @@ export function getPageJsonLd({ path, url, title, headline, description, section
   }
   return {
     '@context': 'https://schema.org',
-    '@graph': [website, article, breadcrumbs],
+    '@graph': [website, webpage, article, breadcrumbs],
   }
 }

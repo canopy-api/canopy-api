@@ -4,6 +4,7 @@ import {
   SITE_NAME,
   SITE_URL,
   SOCIAL_IMAGE,
+  getPageDates,
   getPageJsonLd,
   getSection,
   jsonLdString,
@@ -17,7 +18,15 @@ import {
 export const onRequest = defineRouteMiddleware((context) => {
   const route = context.locals.starlightRoute
   const { head } = route
-  const { title, description, pageTitle, noindex } = route.entry.data
+  const {
+    title,
+    description,
+    pageTitle,
+    noindex,
+    datePublished,
+    dateModified,
+    lastUpdated,
+  } = route.entry.data
   const isDocsPage = route.id !== '404'
 
   const path = normalizePath(context.url.pathname)
@@ -80,6 +89,13 @@ export const onRequest = defineRouteMiddleware((context) => {
     })
   }
 
+  const pageDates = getPageDates({
+    filePath: route.entry.filePath,
+    datePublished,
+    dateModified,
+    lastUpdated: route.lastUpdated ?? lastUpdated,
+  })
+
   head.push({
     tag: 'script',
     attrs: { type: 'application/ld+json' },
@@ -91,6 +107,8 @@ export const onRequest = defineRouteMiddleware((context) => {
         headline: pageTitle || title,
         description,
         section: getSection(path)?.title,
+        datePublished: pageDates.datePublished,
+        dateModified: pageDates.dateModified,
       })
     ),
   })
