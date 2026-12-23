@@ -8,11 +8,11 @@ This recipe shows how to search Amazon products with Canopy API, inspect `availa
 
 ## How it works
 
-Amazon's search filters vary by keyword and category — searching for `"wireless headphones"` returns filters like **Brand**, **Connectivity Technology**, and **Headphone Ear Placement**, while searching for `"coffee maker"` returns filters like **Coffee Maker Type** and **Capacity**.
+Amazon's search filters vary by keyword and category — searching for `"wireless headphones"` returns filters like `brand`, `wireless_technology`, and `headphones_form_factor`, while searching for `"coffee maker"` returns filters like `operation_mode`, `filter_type`, and `capacity`.
 
 Working with refinements is a two-step flow:
 
-1. **Discover available refinements** by running a search with your `searchTerm` and reading `availableRefinements`. Each entry has a `name` and an `options` list of `{ name }` values.
+1. **Discover available refinements** by running a search with your `searchTerm` and reading `availableRefinements`. Each entry has a `name` (a snake_case key such as `brand` or `wireless_technology`) and an `options` list of `{ name }` values.
 2. **Apply refinements** in a follow-up search query:
    - **GraphQL** accepts a `refinements` object on `input` with `conditions`, `priceRange` (`min` / `max`), and `other` — an array of `{ name, values }` pairs taken from `availableRefinements`.
    - **REST** accepts custom refinements using bracket notation (`refinements[name]=value`, repeatable for multiple values) alongside `conditions`, `minPrice`, and `maxPrice` on `GET /api/amazon/search`.
@@ -49,7 +49,7 @@ With variables:
 }
 ```
 
-The response includes the refinement groups Amazon offers for that search:
+The response includes the refinement groups Amazon offers for that search (trimmed here; a real response has dozens of groups):
 
 ```json
 {
@@ -57,27 +57,28 @@ The response includes the refinement groups Amazon offers for that search:
     "amazonProductSearchResults": {
       "availableRefinements": [
         {
-          "name": "Brand",
+          "name": "brand",
           "options": [
-            { "name": "Sony" },
+            { "name": "Sennheiser" },
+            { "name": "Apple" },
             { "name": "Bose" },
-            { "name": "JBL" },
-            { "name": "Apple" }
+            { "name": "Sony" }
           ]
         },
         {
-          "name": "Condition",
+          "name": "condition",
           "options": [
             { "name": "New" },
-            { "name": "Used" },
-            { "name": "Renewed" }
+            { "name": "Renewed" },
+            { "name": "Used" }
           ]
         },
         {
-          "name": "Connectivity Technology",
+          "name": "wireless_technology",
           "options": [
             { "name": "Bluetooth" },
-            { "name": "Wireless" }
+            { "name": "Infrared" },
+            { "name": "NFC" }
           ]
         }
       ]
@@ -88,7 +89,7 @@ The response includes the refinement groups Amazon offers for that search:
 
 ### Step 2: Pass refinements to the search query
 
-Pass `refinements` inside `input` using exact names and option names from `availableRefinements` in `refinements.other`, alongside `conditions`, `priceRange`, and pagination/sorting options on `productResults`:
+Pass `refinements` inside `input` using names and option names from `availableRefinements` in `refinements.other`, alongside `conditions`, `priceRange`, and pagination/sorting options on `productResults`. A name or value that isn't in `availableRefinements` for that search returns a `BAD_USER_INPUT` error (`No matching refinement available for ...`):
 
 ```graphql
 query FilteredSearch(
@@ -101,7 +102,6 @@ query FilteredSearch(
         currentPage
         totalPages
         hasNextPage
-        totalResults
       }
       results {
         title
@@ -136,7 +136,7 @@ With variables:
       },
       "other": [
         {
-          "name": "Brand",
+          "name": "brand",
           "values": ["Sony"]
         }
       ]
@@ -204,7 +204,6 @@ const FILTERED_SEARCH_QUERY = `
           currentPage
           totalPages
           hasNextPage
-          totalResults
         }
         results {
           title
@@ -311,10 +310,12 @@ The response includes `data.amazonProductSearchResults.availableRefinements` wit
 
 Pass any refinement discovered from `availableRefinements` as `refinements[<name>]=<value>`:
 
-- **Single value:** `refinements[Brand]=Sony`
-- **Multiple values for the same refinement:** repeat the key (`refinements[Brand]=Sony&refinements[Brand]=Bose`) or use array brackets (`refinements[Brand][]=Sony&refinements[Brand][]=Bose`)
-- **Multiple refinement groups:** include each group as its own parameter (`refinements[Brand]=Sony&refinements[Connectivity%20Technology]=Bluetooth`)
-- **Special characters:** URL-encode values containing spaces or characters like `&` (for example, `4%20Stars%20%26%20Up`, or let `URLSearchParams` / `curl --data-urlencode` encode them for you)
+- **Single value:** `refinements[brand]=Sony`
+- **Multiple values for the same refinement:** repeat the key (`refinements[brand]=Sony&refinements[brand]=Bose`) or use array brackets (`refinements[brand][]=Sony&refinements[brand][]=Bose`)
+- **Multiple refinement groups:** include each group as its own parameter (`refinements[brand]=Sony&refinements[wireless_technology]=Bluetooth`)
+- **Special characters:** URL-encode values containing spaces or characters like `&` (for example, `refinements[battery_life]=25%20h%20%26%20above`, or let `URLSearchParams` / `curl --data-urlencode` encode them for you)
+
+Names and values must come from `availableRefinements` for the same search term. Anything else returns a `400` with error code `7001` (`No matching refinement available for ...`).
 
 ```bash
 curl --get "https://rest.canopyapi.co/api/amazon/search" \
@@ -324,8 +325,8 @@ curl --get "https://rest.canopyapi.co/api/amazon/search" \
   --data-urlencode "conditions=NEW" \
   --data-urlencode "minPrice=50" \
   --data-urlencode "maxPrice=300" \
-  --data-urlencode "refinements[Brand]=Sony" \
-  --data-urlencode "refinements[Brand]=Bose" \
+  --data-urlencode "refinements[brand]=Sony" \
+  --data-urlencode "refinements[brand]=Bose" \
   --data-urlencode "sort=AVERAGE_CUSTOMER_REVIEW" \
   --data-urlencode "page=1" \
   --data-urlencode "limit=10"
@@ -428,9 +429,9 @@ main();
 | Category | `categoryId` | `input.categoryId` | Amazon browse-node ID to scope search results to a category |
 | Condition | `conditions` | `input.refinements.conditions` | `NEW`, `USED`, `RENEWED` (comma-separated in REST, array in GraphQL) |
 | Price range | `minPrice`, `maxPrice` | `input.refinements.priceRange` (`{ min, max }`) | Minimum and maximum price filter |
-| Custom refinements | `refinements[name]=value` | `input.refinements.other` | Filters matching entries from `availableRefinements`. In REST, repeat `refinements[name]=value` (or use `refinements[name][]=value`) for multiple values; in GraphQL, pass `{ name, values }` objects. |
-| Sort order | `sort` | `productResults(input: { sort })` | `FEATURED`, `MOST_RECENT`, `PRICE_ASCENDING`, `PRICE_DESCENDING`, `AVERAGE_CUSTOMER_REVIEW` |
-| Pagination | `page`, `limit` | `productResults(input: { page, limit })` | Page number (defaults to `1`) and result limit per page (typically 20–40) |
+| Custom refinements | `refinements[name]=value` | `input.refinements.other` | Filters matching entries from `availableRefinements`; unknown names or values are rejected. In REST, repeat `refinements[name]=value` (or use `refinements[name][]=value`) for multiple values; in GraphQL, pass `{ name, values }` objects. |
+| Sort order | `sort` | `productResults(input: { sort })` | `FEATURED`, `MOST_RECENT`, `PRICE_ASCENDING`, `PRICE_DESCENDING`, `AVERAGE_CUSTOMER_REVIEW`, `BEST_SELLERS` |
+| Pagination | `page`, `limit` | `productResults(input: { page, limit })` | Page number (defaults to `1`) and maximum results per page. Without `limit` you get the full Amazon results page, which varies in size by search. |
 
 {% aside type="note" %}
 It is generally not recommended to expose your `API-KEY` to the browser. This is fine for testing, but in production your key should only be used server-side.
