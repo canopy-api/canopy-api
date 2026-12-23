@@ -1,0 +1,397 @@
+---
+title: Amazon search with refinements recipe
+description: Search Amazon products, inspect availableRefinements, and pass refinements back into follow-up queries using the Canopy GraphQL and REST APIs.
+datePublished: 2026-12-23
+---
+
+This recipe shows how to search Amazon products with Canopy API, inspect `availableRefinements` to discover the filters Amazon offers for that search term, and pass refinements back into a follow-up query to narrow your results.
+
+## How it works
+
+Amazon's search filters vary by keyword and category — searching for `"wireless headphones"` returns filters like **Brand**, **Connectivity Technology**, and **Headphone Ear Placement**, while searching for `"coffee maker"` returns filters like **Coffee Maker Type** and **Capacity**.
+
+Working with refinements is a two-step flow:
+
+1. **Discover available refinements** by running a search with your `searchTerm` and reading `availableRefinements`. Each entry has a `name` and an `options` list of `{ name }` values.
+2. **Apply refinements** in a follow-up search query:
+   - **GraphQL** accepts a `refinements` object on `input` with `conditions`, `priceRange` (`min` / `max`), and `other` — an array of `{ name, values }` pairs taken directly from `availableRefinements`.
+   - **REST** accepts the structured filter query parameters `conditions`, `minPrice`, and `maxPrice` (plus `categoryId` and `sort`) on `GET /api/amazon/search`.
+
+## GraphQL
+
+The GraphQL API (`https://graphql.canopyapi.co/`) supports the full refinement workflow, including passing any filter returned in `availableRefinements` via `refinements.other`.
+
+### Step 1: Fetch available refinements
+
+Query `amazonProductSearchResults` with `searchTerm` and request `availableRefinements`:
+
+```graphql
+query DiscoverRefinements($input: AmazonProductSearchResultsInput!) {
+  amazonProductSearchResults(input: $input) {
+    availableRefinements {
+      name
+      options {
+        name
+      }
+    }
+  }
+}
+```
+
+With variables:
+
+```json
+{
+  "input": {
+    "searchTerm": "wireless headphones",
+    "domain": "US"
+  }
+}
+```
+
+The response includes the refinement groups Amazon offers for that search:
+
+```json
+{
+  "data": {
+    "amazonProductSearchResults": {
+      "availableRefinements": [
+        {
+          "name": "Brand",
+          "options": [
+            { "name": "Sony" },
+            { "name": "Bose" },
+            { "name": "JBL" },
+            { "name": "Apple" }
+          ]
+        },
+        {
+          "name": "Condition",
+          "options": [
+            { "name": "New" },
+            { "name": "Used" },
+            { "name": "Renewed" }
+          ]
+        },
+        {
+          "name": "Connectivity Technology",
+          "options": [
+            { "name": "Bluetooth" },
+            { "name": "Wireless" }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+### Step 2: Pass refinements to the search query
+
+Pass `refinements` inside `input` using exact names and option names from `availableRefinements` in `refinements.other`, alongside `conditions`, `priceRange`, and pagination/sorting options on `productResults`:
+
+```graphql
+query FilteredSearch(
+  $input: AmazonProductSearchResultsInput!
+  $resultsInput: AmazonProductSearchResultsProductResultsInput
+) {
+  amazonProductSearchResults(input: $input) {
+    productResults(input: $resultsInput) {
+      pageInfo {
+        currentPage
+        totalPages
+        hasNextPage
+        totalResults
+      }
+      results {
+        title
+        asin
+        url
+        rating
+        ratingsTotal
+        isPrime
+        price {
+          display
+          value
+          currency
+        }
+      }
+    }
+  }
+}
+```
+
+With variables:
+
+```json
+{
+  "input": {
+    "searchTerm": "wireless headphones",
+    "domain": "US",
+    "refinements": {
+      "conditions": ["NEW"],
+      "priceRange": {
+        "min": 50,
+        "max": 300
+      },
+      "other": [
+        {
+          "name": "Brand",
+          "values": ["Sony"]
+        }
+      ]
+    }
+  },
+  "resultsInput": {
+    "page": 1,
+    "limit": 10,
+    "sort": "AVERAGE_CUSTOMER_REVIEW"
+  }
+}
+```
+
+### Complete JavaScript example (GraphQL)
+
+This script runs both steps end-to-end: it fetches `availableRefinements`, selects a brand option from the returned refinements, and passes it into `refinements.other` on the follow-up query.
+
+```javascript
+const apiKey = '<YOUR_API_KEY>';
+const endpoint = 'https://graphql.canopyapi.co/';
+
+async function graphqlRequest(query, variables) {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'API-KEY': apiKey,
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+
+  const json = await response.json();
+  if (json.errors?.length) {
+    throw new Error(json.errors.map((e) => e.message).join('; '));
+  }
+
+  return json.data;
+}
+
+const DISCOVER_REFINEMENTS_QUERY = `
+  query DiscoverRefinements($input: AmazonProductSearchResultsInput!) {
+    amazonProductSearchResults(input: $input) {
+      availableRefinements {
+        name
+        options {
+          name
+        }
+      }
+    }
+  }
+`;
+
+const FILTERED_SEARCH_QUERY = `
+  query FilteredSearch(
+    $input: AmazonProductSearchResultsInput!
+    $resultsInput: AmazonProductSearchResultsProductResultsInput
+  ) {
+    amazonProductSearchResults(input: $input) {
+      productResults(input: $resultsInput) {
+        pageInfo {
+          currentPage
+          totalPages
+          hasNextPage
+          totalResults
+        }
+        results {
+          title
+          asin
+          url
+          rating
+          ratingsTotal
+          isPrime
+          price {
+            display
+          }
+        }
+      }
+    }
+  }
+`;
+
+async function main() {
+  const searchTerm = 'wireless headphones';
+
+  // Step 1: Discover available refinements for the search term
+  const discoveryData = await graphqlRequest(DISCOVER_REFINEMENTS_QUERY, {
+    input: { searchTerm, domain: 'US' },
+  });
+
+  const availableRefinements =
+    discoveryData.amazonProductSearchResults.availableRefinements ?? [];
+
+  console.log('Available refinement groups:');
+  for (const refinement of availableRefinements) {
+    const optionNames = (refinement.options ?? []).map((o) => o.name);
+    console.log(`  ${refinement.name}: ${optionNames.slice(0, 5).join(', ')}`);
+  }
+
+  // Pick a refinement dynamically from availableRefinements (e.g. Brand)
+  const brandRefinement = availableRefinements.find(
+    (r) => r.name === 'Brand' && r.options?.length > 0
+  );
+  const selectedBrand = brandRefinement?.options[0]?.name;
+
+  // Step 2: Re-run the search with refinements applied
+  const refinements = {
+    conditions: ['NEW'],
+    priceRange: { min: 50, max: 300 },
+    ...(selectedBrand && {
+      other: [{ name: brandRefinement.name, values: [selectedBrand] }],
+    }),
+  };
+
+  const filteredData = await graphqlRequest(FILTERED_SEARCH_QUERY, {
+    input: {
+      searchTerm,
+      domain: 'US',
+      refinements,
+    },
+    resultsInput: {
+      page: 1,
+      limit: 10,
+      sort: 'AVERAGE_CUSTOMER_REVIEW',
+    },
+  });
+
+  const { results, pageInfo } =
+    filteredData.amazonProductSearchResults.productResults;
+
+  console.log(
+    `\nFiltered results (${selectedBrand ? `Brand: ${selectedBrand}, ` : ''}$50–$300, New):`
+  );
+  console.log(
+    `Page ${pageInfo?.currentPage ?? 1} of ${pageInfo?.totalPages ?? 1}\n`
+  );
+
+  for (const product of results ?? []) {
+    console.log(product.title);
+    console.log(
+      `  Price:  ${product.price?.display ?? 'N/A'} | Rating: ${product.rating ?? 'N/A'} (${product.ratingsTotal ?? 0})`
+    );
+    console.log(`  ASIN:   ${product.asin}`);
+    console.log(`  URL:    ${product.url}\n`);
+  }
+}
+
+main();
+```
+
+## REST
+
+The REST search endpoint (`GET https://rest.canopyapi.co/api/amazon/search`) returns both `availableRefinements` and `productResults` in `data.amazonProductSearchResults`, and accepts filter parameters via the query string.
+
+{% aside type="note" %}
+`GET /api/amazon/search` returns `availableRefinements` in its response and currently supports filtering via `conditions`, `minPrice`, `maxPrice`, `categoryId`, and `sort`. Passing arbitrary custom refinements by name and value (`refinements.other`) is currently only supported in the [GraphQL API](#graphql).
+{% /aside %}
+
+### Complete JavaScript example (REST)
+
+This script calls `GET /api/amazon/search` to inspect `availableRefinements`, checks whether a condition refinement is available, and sends a follow-up request with `conditions`, `minPrice`, `maxPrice`, and `sort` applied.
+
+```javascript
+const apiKey = '<YOUR_API_KEY>';
+const baseUrl = 'https://rest.canopyapi.co/api/amazon/search';
+
+async function searchAmazon(params) {
+  const query = new URLSearchParams(params);
+  const response = await fetch(`${baseUrl}?${query}`, {
+    headers: {
+      'API-KEY': apiKey,
+      'Content-Type': 'application/json',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+
+  const { data } = await response.json();
+  return data.amazonProductSearchResults;
+}
+
+async function main() {
+  const searchTerm = 'wireless headphones';
+
+  // Step 1: Run an initial search and inspect availableRefinements
+  const initial = await searchAmazon({
+    searchTerm,
+    domain: 'US',
+  });
+
+  const availableRefinements = initial.availableRefinements ?? [];
+  console.log('Available refinement groups:');
+  for (const refinement of availableRefinements) {
+    const optionNames = (refinement.options ?? []).map((o) => o.name);
+    console.log(`  ${refinement.name}: ${optionNames.slice(0, 5).join(', ')}`);
+  }
+
+  // Check if "Condition" includes "New" before filtering by condition
+  const conditionRefinement = availableRefinements.find(
+    (r) => r.name === 'Condition'
+  );
+  const hasNewCondition = conditionRefinement?.options?.some(
+    (o) => o.name.toUpperCase() === 'NEW'
+  );
+
+  // Step 2: Re-run the search with REST filter parameters
+  const filtered = await searchAmazon({
+    searchTerm,
+    domain: 'US',
+    minPrice: '50',
+    maxPrice: '300',
+    ...(hasNewCondition && { conditions: 'NEW' }),
+    sort: 'AVERAGE_CUSTOMER_REVIEW',
+    page: '1',
+    limit: '10',
+  });
+
+  const { results, pageInfo } = filtered.productResults;
+
+  console.log('\nFiltered results ($50–$300, New):');
+  console.log(
+    `Page ${pageInfo?.currentPage ?? 1} of ${pageInfo?.totalPages ?? 1}\n`
+  );
+
+  for (const product of results ?? []) {
+    console.log(product.title);
+    console.log(
+      `  Price:  ${product.price?.display ?? 'N/A'} | Rating: ${product.rating ?? 'N/A'} (${product.ratingsTotal ?? 0})`
+    );
+    console.log(`  ASIN:   ${product.asin}`);
+    console.log(`  URL:    ${product.url}\n`);
+  }
+}
+
+main();
+```
+
+## Parameters and refinement options
+
+| Field | REST query param | GraphQL argument | Description |
+|-------|------------------|------------------|-------------|
+| Search term | `searchTerm` (required) | `input.searchTerm` (required) | Keyword or phrase to search for |
+| Marketplace | `domain` | `input.domain` | Amazon marketplace: `US`, `UK`, `CA`, `DE`, `FR`, `JP`, etc. (defaults to `US`) |
+| Category | `categoryId` | `input.categoryId` | Amazon browse-node ID to scope search results to a category |
+| Condition | `conditions` | `input.refinements.conditions` | `NEW`, `USED`, `RENEWED` (comma-separated in REST, array in GraphQL) |
+| Price range | `minPrice`, `maxPrice` | `input.refinements.priceRange` (`{ min, max }`) | Minimum and maximum price filter |
+| Custom refinements | — *(GraphQL only)* | `input.refinements.other` | Array of `{ name, values }` matching entries returned by `availableRefinements` |
+| Sort order | `sort` | `productResults(input: { sort })` | `FEATURED`, `MOST_RECENT`, `PRICE_ASCENDING`, `PRICE_DESCENDING`, `AVERAGE_CUSTOMER_REVIEW` |
+| Pagination | `page`, `limit` | `productResults(input: { page, limit })` | Page number (defaults to `1`) and result limit per page (typically 20–40) |
+
+{% aside type="note" %}
+It is generally not recommended to expose your `API-KEY` to the browser. This is fine for testing, but in production your key should only be used server-side.
+{% /aside %}
