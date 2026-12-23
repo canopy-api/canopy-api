@@ -4,6 +4,7 @@ import {
   SITE_NAME,
   SITE_URL,
   SOCIAL_IMAGE,
+  SOCIAL_IMAGE_ALT,
   getPageDates,
   getPageJsonLd,
   getSection,
@@ -62,11 +63,15 @@ export const onRequest = defineRouteMiddleware((context) => {
   setMeta('property', 'og:title', fullTitle)
   setMeta('property', 'og:type', path === '/' ? 'website' : 'article')
   setMeta('property', 'og:image', SOCIAL_IMAGE)
-  setMeta('name', 'twitter:card', 'summary')
+  setMeta('property', 'og:image:width', '1200')
+  setMeta('property', 'og:image:height', '630')
+  setMeta('property', 'og:image:alt', SOCIAL_IMAGE_ALT)
+  setMeta('name', 'twitter:card', 'summary_large_image')
   setMeta('name', 'twitter:site', '@canopyapi')
   setMeta('name', 'twitter:title', fullTitle)
   if (description) setMeta('name', 'twitter:description', description)
   setMeta('name', 'twitter:image', SOCIAL_IMAGE)
+  setMeta('name', 'twitter:image:alt', SOCIAL_IMAGE_ALT)
 
   // Same Organization node as www.canopyapi.co, on every page.
   head.push({

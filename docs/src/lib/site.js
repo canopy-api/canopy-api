@@ -8,7 +8,10 @@ export { navigation }
 
 export const SITE_URL = 'https://docs.canopyapi.co'
 export const SITE_NAME = 'Canopy API Docs'
-export const SOCIAL_IMAGE = 'https://www.canopyapi.co/logo-dt.png'
+export const SOCIAL_IMAGE = `${SITE_URL}/og.png`
+export const SOCIAL_IMAGE_ALT =
+  'Canopy API: real-time Amazon product data in one API call'
+const LOGO_IMAGE = 'https://www.canopyapi.co/logo-dt.png'
 // Shared with www.canopyapi.co, so crawlers tie the docs to the main site's
 // entity.
 export const ORGANIZATION_ID = 'https://www.canopyapi.co/#organization'
@@ -127,11 +130,11 @@ export const organizationJsonLd = {
   url: 'https://www.canopyapi.co',
   logo: {
     '@type': 'ImageObject',
-    url: SOCIAL_IMAGE,
+    url: LOGO_IMAGE,
     width: 720,
     height: 200,
   },
-  image: SOCIAL_IMAGE,
+  image: LOGO_IMAGE,
   description:
     'Canopy API provides real-time Amazon product data over REST, GraphQL, and MCP: search, pricing, reviews, best sellers, deals, and category data.',
   email: 'support@canopyapi.co',
