@@ -33,7 +33,10 @@
   },
   {
     "title": "Recipes",
-    "links": [{ "title": "Coupon Finder", "href": "/recipes/coupon-finder" }]
+    "links": [
+      { "title": "Amazon Search", "href": "/recipes/amazon-search" },
+      { "title": "Coupon Finder", "href": "/recipes/coupon-finder" }
+    ]
   },
   {
     "title": "Contributing",

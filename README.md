@@ -119,6 +119,7 @@ Replace the `CANOPY-API-KEY` placeholder in `pages/api/graphql.ts` with your API
 
 ## Recipes & Resources
 
+- [Amazon Search with Refinements Recipe](https://docs.canopyapi.co/recipes/amazon-search) — Search Amazon products, inspect `availableRefinements`, and pass refinements back into follow-up queries over GraphQL and REST.
 - [Amazon Coupon Finder Recipe](https://docs.canopyapi.co/recipes/coupon-finder) — Search Amazon products and surface available coupons using the REST API.
 - [Postman Workspace](https://www.postman.com/rhin-0-s-team/canopy-api-amazon-product-data-api-rest-graphql-mcp/overview) — Public collections for REST, GraphQL, and MCP.
 - [Developer Discounts](https://docs.canopyapi.co/contributing/discounts) — Earn up to $100 off Canopy API for adding a Powered by Canopy badge, sharing a project/tutorial/recipe, or leaving a G2 review.
