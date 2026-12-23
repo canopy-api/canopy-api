@@ -14,12 +14,12 @@ Working with refinements is a two-step flow:
 
 1. **Discover available refinements** by running a search with your `searchTerm` and reading `availableRefinements`. Each entry has a `name` and an `options` list of `{ name }` values.
 2. **Apply refinements** in a follow-up search query:
-   - **GraphQL** accepts a `refinements` object on `input` with `conditions`, `priceRange` (`min` / `max`), and `other` — an array of `{ name, values }` pairs taken directly from `availableRefinements`.
-   - **REST** accepts the structured filter query parameters `conditions`, `minPrice`, and `maxPrice` (plus `categoryId` and `sort`) on `GET /api/amazon/search`.
+   - **GraphQL** accepts a `refinements` object on `input` with `conditions`, `priceRange` (`min` / `max`), and `other` — an array of `{ name, values }` pairs taken from `availableRefinements`.
+   - **REST** accepts custom refinements using bracket notation (`refinements[name]=value`, repeatable for multiple values) alongside `conditions`, `minPrice`, and `maxPrice` on `GET /api/amazon/search`.
 
 ## GraphQL
 
-The GraphQL API (`https://graphql.canopyapi.co/`) supports the full refinement workflow, including passing any filter returned in `availableRefinements` via `refinements.other`.
+The GraphQL API (`https://graphql.canopyapi.co/`) accepts refinements on `AmazonProductSearchResultsInput` via `conditions`, `priceRange`, and `other`.
 
 ### Step 1: Fetch available refinements
 
@@ -241,7 +241,7 @@ async function main() {
 
   // Pick a refinement dynamically from availableRefinements (e.g. Brand)
   const brandRefinement = availableRefinements.find(
-    (r) => r.name === 'Brand' && r.options?.length > 0
+    (r) => r.name.toLowerCase() === 'brand' && r.options?.length > 0
   );
   const selectedBrand = brandRefinement?.options[0]?.name;
 
@@ -292,23 +292,55 @@ main();
 
 ## REST
 
-The REST search endpoint (`GET https://rest.canopyapi.co/api/amazon/search`) returns both `availableRefinements` and `productResults` in `data.amazonProductSearchResults`, and accepts filter parameters via the query string.
+The REST search endpoint (`GET https://rest.canopyapi.co/api/amazon/search`) returns both `availableRefinements` and `productResults` in `data.amazonProductSearchResults`, and accepts custom refinements in the query string using bracket notation.
 
-{% aside type="note" %}
-`GET /api/amazon/search` returns `availableRefinements` in its response and currently supports filtering via `conditions`, `minPrice`, `maxPrice`, `categoryId`, and `sort`. Passing arbitrary custom refinements by name and value (`refinements.other`) is currently only supported in the [GraphQL API](#graphql).
-{% /aside %}
+### Step 1: Fetch available refinements
+
+Send an initial search request to inspect `availableRefinements`:
+
+```bash
+curl --get "https://rest.canopyapi.co/api/amazon/search" \
+  -H "API-KEY: <YOUR_API_KEY>" \
+  --data-urlencode "searchTerm=wireless headphones" \
+  --data-urlencode "domain=US"
+```
+
+The response includes `data.amazonProductSearchResults.availableRefinements` with each refinement group's `name` and `options` array (the same structure shown in the GraphQL response above).
+
+### Step 2: Pass refinements using bracket notation
+
+Pass any refinement discovered from `availableRefinements` as `refinements[<name>]=<value>`:
+
+- **Single value:** `refinements[Brand]=Sony`
+- **Multiple values for the same refinement:** repeat the key (`refinements[Brand]=Sony&refinements[Brand]=Bose`) or use array brackets (`refinements[Brand][]=Sony&refinements[Brand][]=Bose`)
+- **Multiple refinement groups:** include each group as its own parameter (`refinements[Brand]=Sony&refinements[Connectivity%20Technology]=Bluetooth`)
+- **Special characters:** URL-encode values containing spaces or characters like `&` (for example, `4%20Stars%20%26%20Up`, or let `URLSearchParams` / `curl --data-urlencode` encode them for you)
+
+```bash
+curl --get "https://rest.canopyapi.co/api/amazon/search" \
+  -H "API-KEY: <YOUR_API_KEY>" \
+  --data-urlencode "searchTerm=wireless headphones" \
+  --data-urlencode "domain=US" \
+  --data-urlencode "conditions=NEW" \
+  --data-urlencode "minPrice=50" \
+  --data-urlencode "maxPrice=300" \
+  --data-urlencode "refinements[Brand]=Sony" \
+  --data-urlencode "refinements[Brand]=Bose" \
+  --data-urlencode "sort=AVERAGE_CUSTOMER_REVIEW" \
+  --data-urlencode "page=1" \
+  --data-urlencode "limit=10"
+```
 
 ### Complete JavaScript example (REST)
 
-This script calls `GET /api/amazon/search` to inspect `availableRefinements`, checks whether a condition refinement is available, and sends a follow-up request with `conditions`, `minPrice`, `maxPrice`, and `sort` applied.
+This script runs both steps end-to-end: it fetches `availableRefinements`, selects brand options from the returned refinements, and appends them as `refinements[<name>]=<value>` query parameters on the follow-up request.
 
 ```javascript
 const apiKey = '<YOUR_API_KEY>';
 const baseUrl = 'https://rest.canopyapi.co/api/amazon/search';
 
 async function searchAmazon(params) {
-  const query = new URLSearchParams(params);
-  const response = await fetch(`${baseUrl}?${query}`, {
+  const response = await fetch(`${baseUrl}?${params}`, {
     headers: {
       'API-KEY': apiKey,
       'Content-Type': 'application/json',
@@ -327,10 +359,11 @@ async function main() {
   const searchTerm = 'wireless headphones';
 
   // Step 1: Run an initial search and inspect availableRefinements
-  const initial = await searchAmazon({
+  const initialParams = new URLSearchParams({
     searchTerm,
     domain: 'US',
   });
+  const initial = await searchAmazon(initialParams);
 
   const availableRefinements = initial.availableRefinements ?? [];
   console.log('Available refinement groups:');
@@ -339,29 +372,36 @@ async function main() {
     console.log(`  ${refinement.name}: ${optionNames.slice(0, 5).join(', ')}`);
   }
 
-  // Check if "Condition" includes "New" before filtering by condition
-  const conditionRefinement = availableRefinements.find(
-    (r) => r.name === 'Condition'
+  // Pick a refinement dynamically from availableRefinements (e.g. Brand)
+  const brandRefinement = availableRefinements.find(
+    (r) => r.name.toLowerCase() === 'brand' && r.options?.length > 0
   );
-  const hasNewCondition = conditionRefinement?.options?.some(
-    (o) => o.name.toUpperCase() === 'NEW'
-  );
+  const selectedBrands = (brandRefinement?.options ?? [])
+    .slice(0, 2)
+    .map((o) => o.name);
 
-  // Step 2: Re-run the search with REST filter parameters
-  const filtered = await searchAmazon({
+  // Step 2: Re-run the search with refinements applied via bracket notation
+  const filteredParams = new URLSearchParams({
     searchTerm,
     domain: 'US',
+    conditions: 'NEW',
     minPrice: '50',
     maxPrice: '300',
-    ...(hasNewCondition && { conditions: 'NEW' }),
     sort: 'AVERAGE_CUSTOMER_REVIEW',
     page: '1',
     limit: '10',
   });
 
+  for (const brand of selectedBrands) {
+    filteredParams.append(`refinements[${brandRefinement.name}]`, brand);
+  }
+
+  const filtered = await searchAmazon(filteredParams);
   const { results, pageInfo } = filtered.productResults;
 
-  console.log('\nFiltered results ($50–$300, New):');
+  console.log(
+    `\nFiltered results (${selectedBrands.length ? `Brand: ${selectedBrands.join(', ')}, ` : ''}$50–$300, New):`
+  );
   console.log(
     `Page ${pageInfo?.currentPage ?? 1} of ${pageInfo?.totalPages ?? 1}\n`
   );
@@ -388,7 +428,7 @@ main();
 | Category | `categoryId` | `input.categoryId` | Amazon browse-node ID to scope search results to a category |
 | Condition | `conditions` | `input.refinements.conditions` | `NEW`, `USED`, `RENEWED` (comma-separated in REST, array in GraphQL) |
 | Price range | `minPrice`, `maxPrice` | `input.refinements.priceRange` (`{ min, max }`) | Minimum and maximum price filter |
-| Custom refinements | — *(GraphQL only)* | `input.refinements.other` | Array of `{ name, values }` matching entries returned by `availableRefinements` |
+| Custom refinements | `refinements[name]=value` | `input.refinements.other` | Filters matching entries from `availableRefinements`. In REST, repeat `refinements[name]=value` (or use `refinements[name][]=value`) for multiple values; in GraphQL, pass `{ name, values }` objects. |
 | Sort order | `sort` | `productResults(input: { sort })` | `FEATURED`, `MOST_RECENT`, `PRICE_ASCENDING`, `PRICE_DESCENDING`, `AVERAGE_CUSTOMER_REVIEW` |
 | Pagination | `page`, `limit` | `productResults(input: { page, limit })` | Page number (defaults to `1`) and result limit per page (typically 20–40) |
 
