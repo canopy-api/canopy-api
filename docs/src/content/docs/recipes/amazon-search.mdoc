@@ -433,6 +433,111 @@ main();
 | Sort order | `sort` | `productResults(input: { sort })` | `FEATURED`, `MOST_RECENT`, `PRICE_ASCENDING`, `PRICE_DESCENDING`, `AVERAGE_CUSTOMER_REVIEW`, `BEST_SELLERS` |
 | Pagination | `page`, `limit` | `productResults(input: { page, limit })` | Page number (defaults to `1`) and maximum results per page. Without `limit` you get the full Amazon results page, which varies in size by search. |
 
+## Fallback: Search by Amazon URL
+
+For most integrations, the typed search parameters above (`searchTerm`, `domain`, `refinements`, and `sort`) are the best choice — they are explicit, validated, and easier to build programmatically.
+
+If you don't want to manage typed parameters — for example, you already have a filtered Amazon search URL copied from a browser or want to preserve native Amazon query parameters (`rh`, departments, or custom sorts) as-is — Canopy also provides a **search by URL** fallback. The URL itself determines the marketplace, search term, filters, and sort order; only `page` (which overrides any page parameter in the URL) and `limit` are accepted as separate parameters. Both endpoints return the same `productResults` and `availableRefinements` shape.
+
+### GraphQL (`amazonProductSearchResultsByUrl`)
+
+Pass the full Amazon search URL in `AmazonProductSearchResultsByUrlInput`:
+
+```graphql
+query SearchByUrl(
+  $input: AmazonProductSearchResultsByUrlInput!
+  $resultsInput: AmazonProductSearchResultsByUrlProductResultsInput
+) {
+  amazonProductSearchResultsByUrl(input: $input) {
+    productResults(input: $resultsInput) {
+      pageInfo {
+        currentPage
+        totalPages
+        hasNextPage
+      }
+      results {
+        title
+        asin
+        url
+        rating
+        ratingsTotal
+        isPrime
+        price {
+          display
+          value
+          currency
+        }
+      }
+    }
+  }
+}
+```
+
+With variables:
+
+```json
+{
+  "input": {
+    "url": "https://www.amazon.com/s?k=wireless+headphones&rh=p_36%3A5000-30000&s=review-rank"
+  },
+  "resultsInput": {
+    "page": 1,
+    "limit": 10
+  }
+}
+```
+
+### REST (`GET /api/amazon/search/by-url`)
+
+Send the full Amazon search URL as the `url` query parameter. Always URL-encode the entire `url` value (for example with `curl --data-urlencode` or `URLSearchParams`) — otherwise everything after the Amazon URL's first `&` is parsed as separate parameters on the Canopy request and its filters are lost:
+
+```bash
+curl --get "https://rest.canopyapi.co/api/amazon/search/by-url" \
+  -H "API-KEY: <YOUR_API_KEY>" \
+  --data-urlencode "url=https://www.amazon.com/s?k=wireless+headphones&rh=p_36%3A5000-30000&s=review-rank" \
+  --data-urlencode "page=1" \
+  --data-urlencode "limit=10"
+```
+
+Or in JavaScript, where `URLSearchParams` handles encoding for you (note the response key is `data.amazonProductSearchResultsByUrl`):
+
+```javascript
+const apiKey = '<YOUR_API_KEY>';
+const amazonSearchUrl =
+  'https://www.amazon.com/s?k=wireless+headphones&rh=p_36%3A5000-30000&s=review-rank';
+
+const params = new URLSearchParams({
+  url: amazonSearchUrl,
+  page: '1',
+  limit: '10',
+});
+
+const response = await fetch(
+  `https://rest.canopyapi.co/api/amazon/search/by-url?${params}`,
+  {
+    headers: {
+      'API-KEY': apiKey,
+      'Content-Type': 'application/json',
+    },
+  }
+);
+
+if (!response.ok) {
+  throw new Error(`Request failed: ${response.status}`);
+}
+
+const { data } = await response.json();
+const { results, pageInfo } =
+  data.amazonProductSearchResultsByUrl.productResults;
+
+console.log(
+  `Page ${pageInfo?.currentPage ?? 1} of ${pageInfo?.totalPages ?? 1}`
+);
+for (const product of results ?? []) {
+  console.log(`${product.title} — ${product.price?.display ?? 'N/A'}`);
+}
+```
+
 {% aside type="note" %}
 It is generally not recommended to expose your `API-KEY` to the browser. This is fine for testing, but in production your key should only be used server-side.
 {% /aside %}
